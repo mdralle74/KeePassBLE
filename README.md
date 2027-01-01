@@ -35,6 +35,7 @@
 - Nach dem Update KDBX-/Schlüsseldatei einmal neu auswählen und das BLE-Gerät einmal verbinden; ältere App-Versionen haben diese Einstellungen noch nicht gespeichert.
 - Nach erfolgreichem manuellem Entsperren kann Fingerabdruck-Entsperren eingerichtet werden. Eine Änderung der KDBX- oder Schlüsseldatei entfernt die gespeicherten biometrischen Zugangsdaten; nach Änderung der Fingerabdruck-Registrierung kann das Master-Passwort erneut erforderlich sein. Schlägt das biometrische Öffnen fehl, werden die gespeicherten Zugangsdaten gelöscht und können nach manuellem Entsperren neu eingerichtet werden.
 - Werden KDBX- oder Schlüsseldatei im Dateimanager verschoben/gelöscht oder die App-Berechtigung entzogen, muss die Datei erneut ausgewählt werden.
+- Beim Öffnen von OneDrive-Dateien versucht die App den Dokumentenstream zweimal zu lesen. Bei fehlendem Netzwerk oder abgelaufener Berechtigung weist die Statusmeldung auf Synchronisierung beziehungsweise erneute Dateiauswahl hin.
 - Die Datenbank wird nur im Arbeitsspeicher entsperrt. Nach Verwendung „Datenbank sperren“ wählen.
 - Passwörter nur mit einem vertrauenswürdigen, abgesicherten BLE-Gerät verwenden.
 

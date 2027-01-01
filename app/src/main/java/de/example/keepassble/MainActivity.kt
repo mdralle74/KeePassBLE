@@ -39,7 +39,9 @@ import org.linguafranca.pwdb.Entry
 import org.linguafranca.pwdb.Group
 import org.linguafranca.pwdb.format.KdbxCredentials
 import org.linguafranca.pwdb.kdbx.jackson.KdbxDatabase
+import java.io.BufferedInputStream
 import java.io.IOException
+import java.io.InputStream
 import java.security.KeyStore
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -610,12 +612,22 @@ class MainActivity : FragmentActivity() {
                 val credentials = if (keyFile == null) {
                     KdbxCredentials(password)
                 } else {
-                    val keyStream = contentResolver.openInputStream(keyFile)
-                        ?: throw IOException("Schlüsseldatei kann nicht geöffnet werden")
+                    val keyStream = openDocumentInputStream(keyFile, "Schlüsseldatei")
                     keyStream.use { KdbxCredentials(password, it) }
                 }
-                val input = contentResolver.openInputStream(source)
-                    ?: throw IOException("KDBX-Datei kann nicht geöffnet werden")
+                val input = openDocumentInputStream(source, "KDBX-Datei")
+                    .let { stream ->
+                        BufferedInputStream(stream).apply {
+                            mark(8)
+                            val header = ByteArray(8)
+                            val read = read(header, 0, header.size)
+                            reset()
+                            if (read < 8 || !isKdbxHeader(header)) {
+                                close()
+                                throw IllegalStateException("Ungültige KDBX-Datei oder nicht vollständig synchronisiert")
+                            }
+                        }
+                    }
                 val database = input.use { KdbxDatabase.read(credentials, it) }
                 val databaseEntries = database.findEntries("")
                 val passwordForBiometrics = if (offerBiometricSetup && !hasBiometricCredential()) password.copyOf() else null
@@ -645,12 +657,58 @@ class MainActivity : FragmentActivity() {
                     unlockButton.isEnabled = true
                     biometricUnlockButton.isEnabled = true
                     passwordInput.text.clear()
-                    setVaultStatus("Entsperren fehlgeschlagen. Passwort, Schlüsseldatei und KDBX-Datei prüfen.")
+                    setVaultStatus(formatUnlockFailure(e))
                 }
             } finally {
                 password.fill(0)
             }
         }
+    }
+
+    private fun openDocumentInputStream(uri: Uri, description: String): InputStream {
+        var lastFailure: IOException? = null
+        repeat(2) { attempt ->
+            try {
+                return contentResolver.openInputStream(uri)
+                    ?: throw IOException("$description kann nicht geöffnet werden")
+            } catch (e: SecurityException) {
+                throw SecurityException("$description-Berechtigung ist abgelaufen", e)
+            } catch (e: IOException) {
+                lastFailure = e
+                if (attempt == 0) Thread.sleep(300)
+            }
+        }
+        throw IOException("$description kann nicht aus OneDrive oder dem gewählten Speicher gelesen werden", lastFailure)
+    }
+
+    private fun formatUnlockFailure(error: Exception): String {
+        if (error is IllegalStateException && error.message?.contains("Ungültige KDBX-Datei", ignoreCase = true) == true) {
+            return "Entsperren fehlgeschlagen: KDBX-Datei ist unvollständig oder keine gültige KDBX-Datei. OneDrive-Synchronisierung prüfen."
+        }
+        if (error is SecurityException) {
+            return "Entsperren fehlgeschlagen: Dateizugriff abgelaufen. Datei erneut auswählen."
+        }
+        if (error is IOException) {
+            val openFailure = error.message?.contains("gelesen werden", ignoreCase = true) == true ||
+                error.message?.contains("nicht geöffnet werden", ignoreCase = true) == true
+            if (openFailure) {
+                val cloudHint = if (databaseUri?.authority?.contains("onedrive", ignoreCase = true) == true ||
+                    databaseUri?.authority?.contains("skydrive", ignoreCase = true) == true
+                ) "Synchronisierung oder Internet prüfen und Datei lokal verfügbar machen." else
+                    "Cloud-Synchronisierung, Internet und Datei-Zugriff prüfen."
+                return "Entsperren fehlgeschlagen: $cloudHint"
+            }
+        }
+        return "Entsperren fehlgeschlagen: Passwort oder Schlüsseldatei prüfen."
+    }
+
+    private fun isKdbxHeader(header: ByteArray): Boolean {
+        val prefix = byteArrayOf(0x03, 0xd9.toByte(), 0xa2.toByte(), 0x9a.toByte())
+        val suffix = byteArrayOf(0x67, 0xfb.toByte(), 0x4b, 0xb5.toByte())
+        val suffixAlternative = byteArrayOf(0x67, 0xfb.toByte(), 0x4b, 0xbc.toByte())
+        if (!header.copyOfRange(0, 4).contentEquals(prefix)) return false
+        return header.copyOfRange(4, 8).contentEquals(suffix) ||
+            header.copyOfRange(4, 8).contentEquals(suffixAlternative)
     }
 
     private fun offerBiometricSetup(password: ByteArray) {
