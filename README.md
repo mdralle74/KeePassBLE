@@ -3,14 +3,18 @@
 ## Umfang
 - Android Kotlin Grundgerüst (ohne externe UI-Abhängigkeiten)
 - KDBX 3.1/4/4.1-Dateiauswahl und Entsperren mit Master-Passwort und optionaler Schlüsseldatei
-- Aufklappbare Gruppen-/Eintragsansicht; Antippen eines Eintrags sendet sein Passwort über BLE
-- Master-Passwort wird nach dem Entsperrversuch gelöscht; Zugangsdaten werden nicht gespeichert
+- Oben öffnen zwei nebeneinanderliegende Einstellungs-Icons getrennte KeePass-Datei- und BLE-Einstellungsdialoge
+- Eingeklappte Gruppen-/Eintragsansicht; Gruppen lassen sich aufklappen, ein Eintrag sendet sein Passwort über BLE
+- Optionales Fingerabdruck-Entsperren: Master-Passwort wird nur nach Bestätigung verschlüsselt gespeichert und ist durch den Android-Keystore an starke Biometrie gebunden; beim App-Start wird es automatisch angeboten
+- Der Treeview-Aufklappzustand wird pro KDBX-Datei gespeichert
 - Datenbank manuell sperren und den Klartextzustand aus der Oberfläche entfernen
-- BLE-Scan, Auswahl, GATT-Verbindung, Write-Characteristic
+- KDBX-/Schlüsseldatei-Auswahl und BLE-UUIDs werden lokal gespeichert; die Dateiauswahl nutzt Androids dauerhafte Leseberechtigung
+- Letztes BLE-Gerät wird beim App-Start automatisch verbunden; solange die App geöffnet ist, folgen nach Verbindungsfehlern Wiederholungen mit wachsendem Abstand (maximal 30 Sekunden)
+- BLE-Verbindung wird nach manuellem Trennen nicht automatisch neu aufgebaut
 - UTF-8-Testtext sowie TAB/ENTER als Rohbytes
 - STRG+ALT+ENTF sendet den UTF-8-Befehl `KEY:CTRL+ALT+DELETE\n`
 
-**Wichtig:** Passwörter werden als UTF-8 über die BLE-Schreib-Characteristic gesendet, maximal 20 Bytes pro Eintrag; es gibt keine appseitige Verschlüsselung oder Fragmentierung. STRG+ALT+ENTF wird als Textbefehl `KEY:CTRL+ALT+DELETE\n` über BLE-NUS gesendet. Die ESP32-Firmware muss diesen Befehl als Tastenkombination interpretieren.
+**Wichtig:** Passwörter werden als UTF-8 über die BLE-Schreib-Characteristic gesendet, maximal 100 Bytes pro Eintrag; es gibt keine appseitige Verschlüsselung oder Fragmentierung. STRG+ALT+ENTF wird als Textbefehl `KEY:CTRL+ALT+DELETE\n` über BLE-NUS gesendet. Die ESP32-Firmware muss diesen Befehl als Tastenkombination interpretieren.
 
 ## Öffnen
 1. Projektordner in Android Studio öffnen.
@@ -22,6 +26,9 @@
 ## Wichtig
 - Nordic UART Service ist als Standard vorbelegt (Service `6E400001-B5A3-F393-E0A9-E50E24DCCA9E`, Write-Characteristic `6E400002-B5A3-F393-E0A9-E50E24DCCA9E`); die Werte bleiben änderbar.
 - Android 12+ benötigt BLUETOOTH_SCAN und BLUETOOTH_CONNECT zur Laufzeit.
+- Das zuletzt verbundene BLE-Gerät wird über seine Geräteadresse gespeichert. Beim App-Start ist Bluetooth eingeschaltet und die Bluetooth-Berechtigung erteilt; bei ausgeschaltetem Bluetooth verbindet sich die App nach erneutem Einschalten.
+- Nach dem Update KDBX-/Schlüsseldatei einmal neu auswählen und das BLE-Gerät einmal verbinden; ältere App-Versionen haben diese Einstellungen noch nicht gespeichert.
+- Nach erfolgreichem manuellem Entsperren kann Fingerabdruck-Entsperren eingerichtet werden. Eine Änderung der KDBX- oder Schlüsseldatei entfernt die gespeicherten biometrischen Zugangsdaten; nach Änderung der Fingerabdruck-Registrierung kann das Master-Passwort erneut erforderlich sein. Schlägt das biometrische Öffnen fehl, werden die gespeicherten Zugangsdaten gelöscht und können nach manuellem Entsperren neu eingerichtet werden.
+- Werden KDBX- oder Schlüsseldatei im Dateimanager verschoben/gelöscht oder die App-Berechtigung entzogen, muss die Datei erneut ausgewählt werden.
 - Die Datenbank wird nur im Arbeitsspeicher entsperrt. Nach Verwendung „Datenbank sperren“ wählen.
 - Passwörter nur mit einem vertrauenswürdigen, abgesicherten BLE-Gerät verwenden.
-- Derzeit werden UUIDs nicht dauerhaft gespeichert.

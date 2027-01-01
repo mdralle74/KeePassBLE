@@ -12,6 +12,7 @@ android { namespace = "de.example.keepassble"; compileSdk = 34
 }
 
 dependencies {
+ implementation("androidx.biometric:biometric:1.1.0")
  implementation("org.linguafranca.pwdb:KeePassJava2.kdbx.database:3.1.0")
  implementation("javax.xml.stream:stax-api:1.0-2")
  testImplementation("junit:junit:4.13.2")
