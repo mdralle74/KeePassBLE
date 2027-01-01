@@ -1,4 +1,4 @@
-# KeePass BLE Starter (Android)
+# KeePass BLE (Android)
 
 ## Umfang
 - Android Kotlin Grundgerüst (ohne externe UI-Abhängigkeiten)
