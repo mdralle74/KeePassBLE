@@ -14,6 +14,18 @@ android { namespace = "de.example.keepassble"; compileSdk = 34
 dependencies {
  implementation("androidx.biometric:biometric:1.1.0")
  implementation("org.linguafranca.pwdb:KeePassJava2.kdbx.database:3.1.0")
- implementation("javax.xml.stream:stax-api:1.0-2")
+ implementation("org.apache.geronimo.specs:geronimo-stax-api_1.2_spec:1.2")
  testImplementation("junit:junit:4.13.2")
+}
+
+val copyDebugApkToRoot = tasks.register<Copy>("copyDebugApkToRoot") {
+ from(layout.buildDirectory.file("outputs/apk/debug/app-debug.apk"))
+ into(rootProject.layout.projectDirectory.dir("apk"))
+ rename { "KeePasBLE.apk" }
+}
+
+tasks.configureEach {
+ if (name == "assembleDebug") {
+  finalizedBy(copyDebugApkToRoot)
+ }
 }

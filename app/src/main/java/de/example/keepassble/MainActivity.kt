@@ -8,9 +8,14 @@ import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
 import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.res.ColorStateList
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -49,6 +54,10 @@ class MainActivity : FragmentActivity() {
     private lateinit var vaultStatus: TextView
     private var devices: LinearLayout? = null
     private lateinit var entries: LinearLayout
+    private lateinit var databaseSummary: TextView
+    private lateinit var treeDatabaseSummary: TextView
+    private lateinit var lockedScreen: LinearLayout
+    private lateinit var treeContainer: LinearLayout
     private var databaseFileStatus: TextView? = null
     private var keyFileStatus: TextView? = null
     private lateinit var passwordInput: EditText
@@ -99,55 +108,205 @@ class MainActivity : FragmentActivity() {
     private val seen = mutableSetOf<String>()
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val scroll = ScrollView(this)
-        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(28, 28, 28, 28) }
-        scroll.addView(layout); setContentView(scroll)
-        fun label(s: String) { layout.addView(TextView(this).apply { text = s; textSize = 19f; setPadding(0, 14, 0, 8) }) }
-        fun button(s: String, action: () -> Unit): Button = Button(this).apply {
-            text = s
-            setOnClickListener { action() }
-            layout.addView(this)
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(COLOR_BACKGROUND)
+            clipToPadding = false
+            setPadding(0, 0, 0, dp(20))
         }
-        fun field(hint: String): EditText = EditText(this).also { it.hint = hint; it.setSingleLine(true); layout.addView(it) }
-        label("KeePass BLE")
-        status = TextView(this).apply { text = "Nicht verbunden"; layout.addView(this) }
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(16), dp(20), dp(12))
+        }
+        scroll.addView(layout)
+        setContentView(scroll)
+        lockedScreen = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layout.addView(this, matchWidthWrap())
+        }
+
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            lockedScreen.addView(this, matchWidthWrap())
+        }
+        val heading = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            topBar.addView(this)
+        }
+        heading.addView(TextView(this).apply {
+            text = "KeePass BLE"
+            textSize = 23f
+            setTextColor(COLOR_TEXT)
+            setTypeface(typeface, Typeface.BOLD)
+        })
+        heading.addView(TextView(this).apply {
+            text = "Dein Passwort-Tresor"
+            textSize = 13f
+            setTextColor(COLOR_SECONDARY_TEXT)
+            setPadding(0, dp(2), 0, 0)
+        })
+        topBar.addView(createCtrlAltDelButton(), LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            dp(44)
+        ).apply {
+            marginStart = dp(6)
+            marginEnd = dp(6)
+        })
         val settingsRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER
-            layout.addView(this)
+            topBar.addView(this)
         }
         fun settingsIcon(icon: Int, description: String, action: () -> Unit) {
             settingsRow.addView(ImageButton(this).apply {
                 setImageResource(icon)
                 contentDescription = description
                 tooltipText = description
-                setPadding(dp(16), dp(12), dp(16), dp(12))
+                setColorFilter(COLOR_PRIMARY)
+                setPadding(dp(12), dp(12), dp(12), dp(12))
                 scaleType = ImageView.ScaleType.CENTER_INSIDE
+                background = rippleBackground(COLOR_SURFACE, dp(16))
                 setOnClickListener { action() }
-                layoutParams = LinearLayout.LayoutParams(0, dp(56), 1f)
+                layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply {
+                    marginStart = dp(6)
+                }
             })
         }
         settingsIcon(android.R.drawable.ic_menu_manage, "KeePass-Datei-Einstellungen") { showDatabaseSettings() }
         settingsIcon(android.R.drawable.stat_sys_data_bluetooth, "BLE-Einstellungen und Gerät auswählen") { showBleSettings() }
-        passwordInput = field("Master-Passwort").apply {
+
+        status = TextView(this).apply {
+            text = "Nicht verbunden"
+            textSize = 13f
+            setTextColor(COLOR_SECONDARY_TEXT)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = roundedBackground(COLOR_STATUS_NEUTRAL, dp(14))
+            lockedScreen.addView(this, matchWidthWrap().apply { topMargin = dp(20) })
+        }
+
+        addSectionHeading(lockedScreen, "TRESOR", "KDBX-Datenbank sicher entsperren")
+        val vaultCard = createCard().also {
+            lockedScreen.addView(it, matchWidthWrap().apply { topMargin = dp(10) })
+        }
+        databaseSummary = TextView(this).apply {
+            text = "Keine KDBX-Datei ausgewählt"
+            textSize = 13f
+            setTextColor(COLOR_SECONDARY_TEXT)
+            setCompoundDrawablesWithIntrinsicBounds(android.R.drawable.ic_menu_save, 0, 0, 0)
+            compoundDrawablePadding = dp(10)
+            vaultCard.addView(this, matchWidthWrap())
+        }
+        passwordInput = EditText(this).apply {
+            hint = "Master-Passwort"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+            textSize = 16f
+            setTextColor(COLOR_TEXT)
+            setHintTextColor(COLOR_SECONDARY_TEXT)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = roundedBackground(COLOR_INPUT, dp(12))
+            vaultCard.addView(this, matchWidthWrap().apply { topMargin = dp(16) })
         }
-        unlockButton = button("Datenbank entsperren") { unlockDatabase() }
-        biometricUnlockButton = button("Mit Fingerabdruck entsperren") { unlockWithBiometrics() }
+        unlockButton = Button(this).apply {
+            text = "Datenbank entsperren"
+            styleActionButton(this, COLOR_PRIMARY, Color.WHITE)
+            setOnClickListener { unlockDatabase() }
+            vaultCard.addView(this, matchWidthWrap().apply { topMargin = dp(12) })
+        }
+        biometricUnlockButton = Button(this).apply {
+            text = "Mit Fingerabdruck entsperren"
+            styleActionButton(this, COLOR_PRIMARY_LIGHT, COLOR_PRIMARY)
+            setOnClickListener { unlockWithBiometrics() }
+            vaultCard.addView(this, matchWidthWrap().apply { topMargin = dp(8) })
+        }
         biometricUnlockButton.visibility = View.GONE
-        button("Datenbank sperren") { lockDatabase() }
-        vaultStatus = TextView(this).apply { text = "Datenbank gesperrt"; layout.addView(this) }
-        label("KeePass-Einträge")
-        TextView(this).apply {
-            text = "Keine appseitige Verschlüsselung; maximal 100 UTF-8-Bytes pro Passwort."
-            layout.addView(this)
+        Button(this).apply {
+            text = "Datenbank sperren"
+            styleActionButton(this, COLOR_SURFACE, COLOR_SECONDARY_TEXT)
+            setOnClickListener { lockDatabase() }
+            vaultCard.addView(this, matchWidthWrap().apply { topMargin = dp(8) })
         }
-        entries = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layout.addView(this) }
+        vaultStatus = TextView(this).apply {
+            text = "Datenbank gesperrt"
+            textSize = 13f
+            setTextColor(COLOR_SECONDARY_TEXT)
+            setPadding(0, dp(12), 0, 0)
+            vaultCard.addView(this, matchWidthWrap())
+        }
+
+        TextView(this).apply {
+            text = "Keine appseitige Verschlüsselung; maximal 100 UTF-8-Bytes pro Übertragung."
+            textSize = 12f
+            setTextColor(COLOR_SECONDARY_TEXT)
+            setPadding(dp(2), dp(4), dp(2), dp(10))
+            lockedScreen.addView(this, matchWidthWrap())
+        }
+        treeContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            layout.addView(this, matchWidthWrap())
+        }
+        val treeToolbar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(12))
+            treeContainer.addView(this, matchWidthWrap())
+        }
+        val treeTitle = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            treeToolbar.addView(this, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        treeTitle.addView(TextView(this).apply {
+            text = "Einträge"
+            textSize = 21f
+            setTextColor(COLOR_TEXT)
+            setTypeface(typeface, Typeface.BOLD)
+        })
+        treeDatabaseSummary = TextView(this).apply {
+            textSize = 12f
+            setTextColor(COLOR_SECONDARY_TEXT)
+            treeTitle.addView(this)
+        }
+        treeToolbar.addView(createCtrlAltDelButton(), LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            dp(44)
+        ).apply { marginStart = dp(8) })
+        Button(this).apply {
+            text = "Sperren"
+            styleActionButton(this, COLOR_INPUT, COLOR_TEXT)
+            setOnClickListener { lockDatabase() }
+            treeToolbar.addView(this, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                dp(44)
+            ).apply { marginStart = dp(8) })
+        }
+        entries = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            treeContainer.addView(this, matchWidthWrap())
+        }
+
+        addSectionHeading(lockedScreen, "TASTATUR", "Schnellaktionen über BLE")
+        val keyboardCard = createCard().apply {
+            orientation = LinearLayout.HORIZONTAL
+            lockedScreen.addView(this, matchWidthWrap().apply { topMargin = dp(10) })
+        }
+        Button(this).apply {
+            text = "TAB senden"
+            styleActionButton(this, COLOR_INPUT, COLOR_TEXT)
+            setOnClickListener { send("\t") }
+            keyboardCard.addView(this, LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+                marginEnd = dp(8)
+            })
+        }
+        Button(this).apply {
+            text = "ENTER senden"
+            styleActionButton(this, COLOR_INPUT, COLOR_TEXT)
+            setOnClickListener { send("\n") }
+            keyboardCard.addView(this, LinearLayout.LayoutParams(0, dp(48), 1f))
+        }
         serviceUuidText = preferences.getString(KEY_SERVICE_UUID, DEFAULT_SERVICE_UUID) ?: DEFAULT_SERVICE_UUID
         characteristicUuidText = preferences.getString(KEY_CHARACTERISTIC_UUID, DEFAULT_CHARACTERISTIC_UUID) ?: DEFAULT_CHARACTERISTIC_UUID
-        button("TAB senden") { send("\t") }
-        button("ENTER senden") { send("\n") }
-        button("STRG+ALT+ENTF senden") { send("KEY:CTRL+ALT+DELETE\n") }
 
         restoreDocumentSettings()
         updateBiometricUnlockButton()
@@ -160,6 +319,86 @@ class MainActivity : FragmentActivity() {
         }
         bluetoothReceiverRegistered = true
         connectLastDevice()
+    }
+
+    private fun addSectionHeading(parent: LinearLayout, title: String, subtitle: String) {
+        parent.addView(TextView(this).apply {
+            text = title
+            textSize = 12f
+            setTextColor(COLOR_PRIMARY)
+            setTypeface(typeface, Typeface.BOLD)
+            letterSpacing = 0.08f
+            setPadding(dp(2), dp(24), dp(2), 0)
+        }, matchWidthWrap())
+        parent.addView(TextView(this).apply {
+            text = subtitle
+            textSize = 13f
+            setTextColor(COLOR_SECONDARY_TEXT)
+            setPadding(dp(2), dp(4), dp(2), 0)
+        }, matchWidthWrap())
+    }
+
+    private fun createCard(): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(16), dp(16), dp(16), dp(16))
+        background = rippleBackground(COLOR_SURFACE, dp(18), COLOR_BORDER)
+    }
+
+    private fun roundedBackground(color: Int, radius: Int, strokeColor: Int? = null): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = radius.toFloat()
+            strokeColor?.let { setStroke(dp(1), it) }
+        }
+
+    private fun rippleBackground(
+        color: Int,
+        radius: Int,
+        strokeColor: Int? = null
+    ): RippleDrawable = RippleDrawable(
+        ColorStateList.valueOf(COLOR_RIPPLE),
+        roundedBackground(color, radius, strokeColor),
+        null
+    )
+
+    private fun styleActionButton(button: Button, backgroundColor: Int, textColor: Int) {
+        button.isAllCaps = false
+        button.textSize = 13f
+        button.setTypeface(button.typeface, Typeface.BOLD)
+        button.setTextColor(textColor)
+        button.minimumHeight = dp(42)
+        button.setPadding(dp(10), dp(6), dp(10), dp(6))
+        button.background = rippleBackground(backgroundColor, dp(13))
+    }
+
+    private fun createCtrlAltDelButton(): Button = Button(this).apply {
+        text = "Strg+Alt+Entf"
+        contentDescription = "STRG+ALT+ENTF senden"
+        styleActionButton(this, COLOR_DANGER_LIGHT, COLOR_DANGER)
+        textSize = 12f
+        setOnClickListener { sendCtrlAltDelete() }
+    }
+
+    private fun matchWidthWrap() =
+        LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+
+    private fun updateDatabaseSummary() {
+        if (!::databaseSummary.isInitialized) return
+        val summary = databaseUri?.let { displayName(it) } ?: "Keine KDBX-Datei ausgewählt"
+        val color = if (databaseUri == null) COLOR_SECONDARY_TEXT else COLOR_TEXT
+        databaseSummary.text = summary
+        databaseSummary.setTextColor(color)
+        if (::treeDatabaseSummary.isInitialized) {
+            treeDatabaseSummary.text = summary
+            treeDatabaseSummary.setTextColor(color)
+        }
+    }
+
+    private fun updateDatabaseViewMode() {
+        if (!::lockedScreen.isInitialized || !::treeContainer.isInitialized) return
+        val unlocked = unlockedDatabase != null
+        lockedScreen.visibility = if (unlocked) View.GONE else View.VISIBLE
+        treeContainer.visibility = if (unlocked) View.VISIBLE else View.GONE
     }
 
     override fun onPostResume() {
@@ -279,6 +518,7 @@ class MainActivity : FragmentActivity() {
                     expandedGroupIds.clear()
                 }
                 databaseUri = uri
+                updateDatabaseSummary()
                 databaseFileStatus?.text = "KDBX: ${displayName(uri)}"
                 rememberDocument(KEY_DATABASE_URI, uri, result.flags)
                 loadExpandedGroups()
@@ -297,6 +537,7 @@ class MainActivity : FragmentActivity() {
     private fun restoreDocumentSettings() {
         databaseUri = preferences.getString(KEY_DATABASE_URI, null)?.let(Uri::parse)
         keyFileUri = preferences.getString(KEY_KEY_FILE_URI, null)?.let(Uri::parse)
+        updateDatabaseSummary()
         databaseFileStatus?.text = databaseUri?.let { "KDBX: ${displayName(it)}" } ?: "Keine KDBX-Datei ausgewählt"
         keyFileStatus?.text = keyFileUri?.let { "Schlüsseldatei: ${displayName(it)}" } ?: "Keine Schlüsseldatei ausgewählt"
         loadExpandedGroups()
@@ -385,10 +626,11 @@ class MainActivity : FragmentActivity() {
                         return@runOnUiThread
                     }
                     unlockedDatabase = database
+                    updateDatabaseViewMode()
                     unlockButton.isEnabled = true
                     biometricUnlockButton.isEnabled = true
                     passwordInput.text.clear()
-                    vaultStatus.text = "Entsperrt: ${databaseEntries.size} Einträge"
+                    setVaultStatus("Entsperrt: ${databaseEntries.size} Einträge")
                     entries.removeAllViews()
                     renderGroup(database.getRootGroup(), entries)
                     passwordForBiometrics?.let { offerBiometricSetup(it) }
@@ -403,7 +645,7 @@ class MainActivity : FragmentActivity() {
                     unlockButton.isEnabled = true
                     biometricUnlockButton.isEnabled = true
                     passwordInput.text.clear()
-                    vaultStatus.text = "Entsperren fehlgeschlagen. Passwort, Schlüsseldatei und KDBX-Datei prüfen."
+                    setVaultStatus("Entsperren fehlgeschlagen. Passwort, Schlüsseldatei und KDBX-Datei prüfen.")
                 }
             } finally {
                 password.fill(0)
@@ -607,7 +849,16 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun setVaultStatus(message: String) {
-        if (::vaultStatus.isInitialized) vaultStatus.text = message
+        if (!::vaultStatus.isInitialized) return
+        vaultStatus.text = message
+        vaultStatus.setTextColor(
+            when {
+                message.startsWith("Entsperrt") -> COLOR_SUCCESS
+                message.contains("fehlgeschlagen", ignoreCase = true) ||
+                    message.contains("ungültig", ignoreCase = true) -> COLOR_DANGER
+                else -> COLOR_SECONDARY_TEXT
+            }
+        )
     }
 
     private fun expandedGroupsPreferenceKey(): String = "$KEY_EXPANDED_GROUPS:${databaseUri ?: "none"}"
@@ -627,28 +878,49 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun renderGroup(group: Group, parent: LinearLayout) {
-        group.getGroups().filterNot { it.isRecycleBin() }.forEach { childGroup ->
+        group.getGroups()
+            .filterNot { it.isRecycleBin() }
+            .sortedByDescending { it.getUuid().toString() in expandedGroupIds }
+            .forEach { childGroup ->
             val groupId = childGroup.getUuid().toString()
             val expanded = groupId in expandedGroupIds
             val children = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(28, 0, 0, 0)
+                setPadding(dp(14), 0, 0, 0)
                 visibility = if (expanded) View.VISIBLE else View.GONE
             }
             val name = childGroup.getName().orEmpty().ifBlank { "(ohne Gruppe)" }
-            val header = TextView(this).apply {
-                text = "${if (expanded) "[-]" else "[+]"} $name"
-                textSize = 16f
+            val header = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                background = rippleBackground(COLOR_GROUP, dp(13))
                 isFocusable = true
-                setPadding(0, 12, 0, 12)
+                isClickable = true
             }
-            parent.addView(header)
-            parent.addView(children)
+            val arrow = TextView(this).apply {
+                text = if (expanded) "⌄" else "›"
+                textSize = 22f
+                setTextColor(COLOR_PRIMARY)
+                setPadding(0, 0, dp(10), 0)
+            }
+            header.addView(arrow)
+            header.addView(TextView(this).apply {
+                text = name
+                textSize = 15f
+                setTextColor(COLOR_TEXT)
+                setTypeface(typeface, Typeface.BOLD)
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            parent.addView(header, matchWidthWrap().apply {
+                topMargin = dp(6)
+                bottomMargin = dp(6)
+            })
+            parent.addView(children, matchWidthWrap())
             renderGroup(childGroup, children)
             header.setOnClickListener {
                 val isExpanded = children.visibility == View.VISIBLE
                 children.visibility = if (isExpanded) View.GONE else View.VISIBLE
-                header.text = "${if (isExpanded) "[+]" else "[-]"} $name"
+                arrow.text = if (isExpanded) "›" else "⌄"
                 saveExpandedGroup(childGroup, expanded = !isExpanded)
             }
         }
@@ -657,9 +929,81 @@ class MainActivity : FragmentActivity() {
             val title = entry.getProperty(Entry.STANDARD_PROPERTY_NAME_TITLE)
                 .orEmpty()
                 .ifBlank { "(ohne Titel)" }
-            parent.addView(Button(this).apply {
+            val username = entry.getProperty(Entry.STANDARD_PROPERTY_NAME_USER_NAME).orEmpty()
+            val row = createCard().apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+            }
+            val header = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                row.addView(this, matchWidthWrap())
+            }
+            val initial = title.firstOrNull()?.uppercaseChar()?.toString() ?: "?"
+            header.addView(TextView(this).apply {
+                text = initial
+                textSize = 14f
+                setTextColor(COLOR_PRIMARY)
+                setTypeface(typeface, Typeface.BOLD)
+                gravity = android.view.Gravity.CENTER
+                background = roundedBackground(COLOR_PRIMARY_LIGHT, dp(24))
+            }, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(12) })
+            val details = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+            }
+            details.addView(TextView(this).apply {
                 text = title
+                textSize = 14f
+                setTextColor(COLOR_TEXT)
+                setTypeface(typeface, Typeface.BOLD)
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+            if (username.isNotBlank()) {
+                details.addView(TextView(this).apply {
+                    text = username
+                    textSize = 12f
+                    setTextColor(COLOR_SECONDARY_TEXT)
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                })
+            }
+            header.addView(details, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            val actions = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                row.addView(this, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(10) })
+            }
+            Button(this).apply {
+                text = "PW"
+                contentDescription = "Nur Passwort von $title senden, danach Enter"
+                styleActionButton(this, COLOR_PRIMARY_LIGHT, COLOR_PRIMARY)
+                textSize = 11f
                 setOnClickListener { sendEntryPassword(entry) }
+                actions.addView(this, LinearLayout.LayoutParams(
+                    0,
+                    dp(40),
+                    1f
+                ).apply { marginEnd = dp(6) })
+            }
+            Button(this).apply {
+                text = "User + PW"
+                contentDescription = "Benutzername und Passwort von $title senden, danach Enter"
+                styleActionButton(this, COLOR_PRIMARY_LIGHT, COLOR_PRIMARY)
+                textSize = 11f
+                setOnClickListener { sendEntryCredentials(entry) }
+                actions.addView(this, LinearLayout.LayoutParams(
+                    0,
+                    dp(40),
+                    1f
+                ))
+            }
+            parent.addView(row, matchWidthWrap().apply {
+                topMargin = dp(4)
+                bottomMargin = dp(4)
             })
         }
     }
@@ -670,14 +1014,29 @@ class MainActivity : FragmentActivity() {
             toast("Der Eintrag enthält kein Passwort")
             return
         }
-        send(password)
+        send("$password\n")
+    }
+
+    private fun sendEntryCredentials(entry: Entry) {
+        val username = entry.getProperty(Entry.STANDARD_PROPERTY_NAME_USER_NAME)
+        if (username.isNullOrEmpty()) {
+            toast("Der Eintrag enthält keinen Benutzernamen")
+            return
+        }
+        val password = entry.getProperty(Entry.STANDARD_PROPERTY_NAME_PASSWORD)
+        if (password.isNullOrEmpty()) {
+            toast("Der Eintrag enthält kein Passwort")
+            return
+        }
+        send("$username\t$password\n")
     }
 
     private fun lockDatabase() {
         unlockAttempt++
         unlockedDatabase = null
         if (::entries.isInitialized) entries.removeAllViews()
-        if (::vaultStatus.isInitialized) vaultStatus.text = "Datenbank gesperrt"
+        updateDatabaseViewMode()
+        setVaultStatus("Datenbank gesperrt")
         if (::passwordInput.isInitialized) passwordInput.text.clear()
         if (::unlockButton.isInitialized) unlockButton.isEnabled = true
     }
@@ -745,6 +1104,18 @@ class MainActivity : FragmentActivity() {
 
     private fun setBleStatus(message: String) {
         status.text = message
+        val connected = message.contains("bereit", ignoreCase = true) ||
+            message.startsWith("Verbunden", ignoreCase = true)
+        val inProgress = message.contains("Suche", ignoreCase = true) ||
+            message.contains("Verbinde", ignoreCase = true)
+        val backgroundColor = when {
+            connected -> COLOR_STATUS_CONNECTED
+            inProgress -> COLOR_STATUS_PENDING
+            else -> COLOR_STATUS_NEUTRAL
+        }
+        val textColor = if (connected) COLOR_SUCCESS else COLOR_SECONDARY_TEXT
+        status.setTextColor(textColor)
+        status.background = roundedBackground(backgroundColor, dp(14))
         bleSettingsStatus?.text = message
     }
 
@@ -901,10 +1272,18 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun send(text: String) {
+        if (text.isEmpty()) return
+        sendBytes(text.toByteArray(Charsets.UTF_8))
+    }
+
+    private fun sendCtrlAltDelete() {
+        sendBytes(byteArrayOf(CMD_CTRL_ALT_DEL.toByte()))
+    }
+
+    private fun sendBytes(bytes: ByteArray) {
         val g = gatt ?: return toast("Nicht verbunden")
         val c = writable ?: return toast("Keine Schreib-Characteristic")
-        if (text.isEmpty()) return
-        val bytes = text.toByteArray(Charsets.UTF_8)
+        if (bytes.isEmpty()) return
         // Intentionally no fragmentation: protocol/MTU must be confirmed before transmitting secrets.
         if (bytes.size > MAX_WRITE_BYTES) return toast("Maximal $MAX_WRITE_BYTES UTF-8-Bytes")
         val mode = if (c.properties and BluetoothGattCharacteristic.PROPERTY_WRITE != 0)
@@ -943,6 +1322,22 @@ class MainActivity : FragmentActivity() {
     }
 
     companion object {
+        private val COLOR_BACKGROUND = Color.rgb(245, 247, 251)
+        private val COLOR_SURFACE = Color.WHITE
+        private val COLOR_BORDER = Color.rgb(230, 234, 241)
+        private val COLOR_TEXT = Color.rgb(30, 41, 59)
+        private val COLOR_SECONDARY_TEXT = Color.rgb(100, 116, 139)
+        private val COLOR_PRIMARY = Color.rgb(49, 73, 145)
+        private val COLOR_PRIMARY_LIGHT = Color.rgb(232, 237, 251)
+        private val COLOR_INPUT = Color.rgb(244, 246, 250)
+        private val COLOR_GROUP = Color.rgb(239, 243, 250)
+        private val COLOR_STATUS_NEUTRAL = Color.rgb(238, 242, 247)
+        private val COLOR_STATUS_CONNECTED = Color.rgb(226, 244, 236)
+        private val COLOR_STATUS_PENDING = Color.rgb(255, 246, 224)
+        private val COLOR_SUCCESS = Color.rgb(31, 122, 79)
+        private val COLOR_DANGER = Color.rgb(175, 54, 63)
+        private val COLOR_DANGER_LIGHT = Color.rgb(253, 235, 236)
+        private val COLOR_RIPPLE = Color.rgb(190, 199, 222)
         private const val REQUEST_SCAN = 7
         private const val REQUEST_AUTO_CONNECT = 8
         private const val REQUEST_DATABASE_FILE = 100
@@ -957,6 +1352,7 @@ class MainActivity : FragmentActivity() {
         private const val INITIAL_RECONNECT_DELAY_MS = 2_000L
         private const val MAX_RECONNECT_DELAY_MS = 30_000L
         private const val MAX_WRITE_BYTES = 100
+        private const val CMD_CTRL_ALT_DEL = 0x1D
         private const val BIOMETRIC_AUTHENTICATORS = BiometricManager.Authenticators.BIOMETRIC_STRONG
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val BIOMETRIC_KEY_ALIAS = "keepass_ble_biometric_key"

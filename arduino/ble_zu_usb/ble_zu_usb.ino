@@ -8,6 +8,7 @@
 // =====================================================
 // ESP32-S3 BLE -> USB HID
 // Deutsches QWERTZ / UTF-8 / AltGr
+// + STRG + ALT + ENTF
 // =====================================================
 
 USBHIDKeyboard Keyboard;
@@ -18,6 +19,9 @@ USBHIDKeyboard Keyboard;
 #define TX_UUID      "6E400003-B5A3-F393-E0A9-E50E24DCCA9E"
 
 #define QUEUE_SIZE 2048
+
+// BLE-Steuerbefehl für STRG+ALT+ENTF
+#define CMD_CTRL_ALT_DEL 0x1D
 
 QueueHandle_t charQueue = nullptr;
 
@@ -30,15 +34,8 @@ bool usbConnected = false;
 // USB HID: Physische HID-Taste senden
 // =====================================================
 
-// Deutsche Tastatur:
-// 0x34 = Taste Ä
-// 0x33 = Taste Ö
-// 0x2F = Taste Ü
-// 0x2D = Taste ß
-
 void tapRaw(uint8_t key, bool shift = false) {
 
-  // Vorherigen Tastenzustand zurücksetzen
   Keyboard.releaseAll();
   delay(5);
 
@@ -49,15 +46,52 @@ void tapRaw(uint8_t key, bool shift = false) {
   Keyboard.pressRaw(key);
   delay(10);
 
-  // Beide Tasten gemeinsam freigeben
   Keyboard.releaseAll();
   delay(10);
 }
 
+// =====================================================
+// STRG + ALT + ENTF
+// =====================================================
+
+void sendCtrlAltDel() {
+
+  Serial.println();
+  Serial.println("USB HID: STRG + ALT + ENTF");
+
+  // Zuerst alle eventuell gedrückten Tasten freigeben
+  Keyboard.releaseAll();
+  delay(20);
+
+  // Linke STRG-Taste
+  Keyboard.pressRaw(0xE0);
+
+  // Linke ALT-Taste
+  Keyboard.pressRaw(0xE2);
+
+  // ENTF-Taste
+  Keyboard.pressRaw(0x4C);
+
+  // Kombination halten
+  delay(100);
+
+  // Alle Tasten gleichzeitig freigeben
+  Keyboard.releaseAll();
+
+  delay(100);
+
+  Serial.println("STRG + ALT + ENTF gesendet");
+
+  sendBLEStatus("CTRL ALT DEL gesendet");
+}
+
+// =====================================================
 // AltGr + Taste
+// =====================================================
+
 void tapAltGr(uint8_t key) {
 
-  Keyboard.pressRaw(0xE6);  // Right Alt / AltGr
+  Keyboard.pressRaw(0xE6);
   Keyboard.pressRaw(key);
 
   delay(5);
@@ -70,7 +104,6 @@ void tapAltGr(uint8_t key) {
 // =====================================================
 // Unicode-Ausgabe
 // =====================================================
-
 
 void outputUnicode(uint32_t cp) {
 
@@ -120,16 +153,17 @@ void outputUnicode(uint32_t cp) {
       tapRaw(0x2D);
       return;
 
+    // Eurozeichen
     case 0x20AC:
       tapAltGr(0x08);
       return;
 
-    // Slash: Shift + 7
+    // Slash
     case '/':
       tapRaw(0x24, true);
       return;
 
-    // Fragezeichen: Shift + ß-Taste
+    // Fragezeichen
     case '?':
       tapRaw(0x2D, true);
       return;
@@ -142,7 +176,6 @@ void outputUnicode(uint32_t cp) {
     Keyboard.write((uint8_t)cp);
   }
 }
-
 
 // =====================================================
 // UTF-8 Decoder
@@ -160,6 +193,19 @@ void resetUTF8() {
 }
 
 void processUTF8(uint8_t b) {
+
+  // ===================================================
+  // SPEZIALBEFEHL: STRG + ALT + ENTF
+  // ===================================================
+
+  if (b == CMD_CTRL_ALT_DEL) {
+
+    resetUTF8();
+
+    sendCtrlAltDel();
+
+    return;
+  }
 
   // ASCII
   if (utf8Remaining == 0) {
@@ -204,7 +250,6 @@ void processUTF8(uint8_t b) {
 
     resetUTF8();
 
-    // Aktuelles Byte erneut verarbeiten
     processUTF8(b);
 
     return;
@@ -224,6 +269,7 @@ void processUTF8(uint8_t b) {
     if (cp < minimum ||
         cp > 0x10FFFF ||
         (cp >= 0xD800 && cp <= 0xDFFF)) {
+
       return;
     }
 
@@ -272,6 +318,7 @@ class ServerCallbacks :
     Serial.println("BLE verbunden");
 
     if (txCharacteristic != nullptr) {
+
       txCharacteristic->setValue("BLE verbunden");
       txCharacteristic->notify();
     }
@@ -388,6 +435,7 @@ void setup() {
   Serial.println();
   Serial.println("ESP32-S3 BLE USB Keyboard");
   Serial.println("Deutsches QWERTZ");
+  Serial.println("STRG + ALT + ENTF aktiviert");
 
   // Queue
   charQueue = xQueueCreate(
